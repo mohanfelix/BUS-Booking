@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Nawab City Express - Hyderabad Smart Transit</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+    <style>
+        .hidden { display: none; }
+        .hyderabad-red { 
+            background: linear-gradient(-45deg, #8B0000, #4A0000, #d84e55, #8B0000);
+            background-size: 400% 400%;
+            animation: gradientBG 15s ease infinite;
+        }
+        @keyframes gradientBG {
+            0% { background-position: 0% 50%; }
+            50% { background-position: 100% 50%; }
+            100% { background-position: 0% 50%; }
+        }
+        .glass {
+            background: rgba(255, 255, 255, 0.1);
+            backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+        }
+        .ticket-cutout { position: relative; background: white; border-radius: 24px; overflow: hidden; }
+        .ticket-cutout::after, .ticket-cutout::before {
+            content: ''; position: absolute; width: 30px; height: 30px; background: #f3f4f6; border-radius: 50%; top: 60%;
+        }
+        .ticket-cutout::after { left: -15px; }
+        .ticket-cutout::before { right: -15px; }
+
+        .loader {
+            border: 4px solid #f3f3f3;
+            border-top: 4px solid #8B0000;
+            border-radius: 50%;
+            width: 50px;
+            height: 50px;
+            animation: spin 1s linear infinite;
+        }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+    </style>
+</head>
+<body class="bg-gray-100 font-sans leading-tight">
+
+    <div id="loginPage" class="flex items-center justify-center min-h-screen hyderabad-red p-4">
+        <div class="glass p-8 rounded-[2.5rem] shadow-2xl w-full max-w-md text-white text-center">
+            <div class="bg-white inline-block p-4 rounded-3xl shadow-xl mb-4 rotate-3">
+                <span class="text-4xl">🚌</span>
+            </div>
+            <h1 class="text-4xl font-black italic tracking-tighter">NAWAB CITY</h1>
+            <p class="text-[10px] tracking-[0.4em] uppercase opacity-70 mb-10">Hyderabad Smart Transit</p>
+            
+            <div id="loginForm" class="space-y-5 text-left">
+                <input type="text" id="userName" placeholder="Passenger Name" class="w-full p-4 bg-white/10 rounded-2xl border border-white/20 outline-none text-white placeholder:text-white/30">
+                <input type="tel" id="mobile" placeholder="Mobile Number" class="w-full p-4 bg-white/10 rounded-2xl border border-white/20 outline-none text-white placeholder:text-white/30">
+                <button onclick="handleOTPGeneration()" class="w-full bg-white text-red-900 font-black py-4 rounded-2xl shadow-xl uppercase tracking-widest">Generate OTP</button>
+            </div>
+
+            <div id="otpSection" class="hidden mt-8 pt-8 border-t border-white/10">
+                <div class="bg-yellow-400 text-red-900 p-3 rounded-xl text-xs font-bold mb-6 italic" id="otpBox"></div>
+                <input type="number" id="otpInput" placeholder="ENTER OTP" class="w-full p-4 bg-white/20 rounded-2xl text-center text-2xl font-black border border-white/30 outline-none mb-6">
+                <button onclick="handleVerification()" class="w-full bg-green-500 text-white font-black py-4 rounded-2xl shadow-xl uppercase">Verify & Login</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="homePage" class="hidden min-h-screen">
+        <header class="bg-red-900 text-white pt-10 pb-20 px-6 rounded-b-[3rem] shadow-2xl flex justify-between items-center">
+            <div>
+                <p class="text-[10px] uppercase font-bold opacity-60 tracking-widest">Active User</p>
+                <h2 id="userGreeting" class="text-2xl font-black italic"></h2>
+            </div>
+            <button onclick="logout()" class="bg-white/10 p-3 rounded-2xl border border-white/20 text-xs font-bold">LOGOUT 🚪</button>
+        </header>
+
+        <div class="max-w-xl mx-auto p-6 -mt-12">
+            <div class="bg-white p-8 rounded-[2.5rem] shadow-2xl border border-gray-100 mb-10">
+                <h3 class="text-[10px] font-black text-red-600 uppercase tracking-widest mb-6">🎟️ Booking Terminal</h3>
+                <div class="space-y-5">
+                    <select id="fromStop" class="w-full p-4 bg-gray-50 rounded-2xl font-bold border border-gray-100 outline-none"></select>
+                    <select id="toStop" class="w-full p-4 bg-gray-50 rounded-2xl font-bold border border-gray-100 outline-none"></select>
+                    <button onclick="showPaymentScanner()" class="w-full bg-red-800 text-white font-black py-5 rounded-2xl shadow-xl uppercase tracking-widest active:scale-95 transition">Pay & Generate Ticket</button>
+                </div>
+            </div>
+
+            <h3 class="text-xs font-black text-gray-500 uppercase tracking-widest mb-4 ml-2">Travel Vault</h3>
+            <div id="historyList" class="space-y-4 pb-20"></div>
+        </div>
+    </div>
+
+    <div id="scannerModal" class="hidden fixed inset-0 bg-black/90 backdrop-blur-md z-[100] flex items-center justify-center p-6 text-white">
+        <div class="bg-white w-full max-w-sm rounded-[3rem] p-8 text-center text-gray-800">
+            <p class="text-[10px] font-black text-red-600 uppercase tracking-widest mb-2">Secure UPI Gateway</p>
+            <p id="payAmount" class="text-4xl font-black text-gray-900 mb-6"></p>
+            
+            <div id="payQR" class="flex justify-center mb-6 p-4 bg-gray-50 rounded-3xl border-2 border-dashed border-gray-200"></div>
+            
+            <p class="text-[11px] font-medium text-gray-500 mb-8 px-4">Scan this QR with any UPI App to complete your transaction.</p>
+            
+            <button onclick="startVerification()" class="w-full bg-green-600 text-white font-black py-4 rounded-2xl shadow-xl uppercase tracking-widest active:scale-95 transition">I Have Paid</button>
+            <button onclick="hideScanner()" class="mt-4 text-gray-400 font-bold text-xs uppercase tracking-widest">Cancel Booking</button>
+        </div>
+    </div>
+
+    <div id="processModal" class="hidden fixed inset-0 bg-white z-[110] flex flex-col items-center justify-center">
+        <div class="loader mb-6"></div>
+        <h2 class="text-xl font-black text-gray-800 italic uppercase">Verifying Payment</h2>
+        <p class="text-xs text-gray-400 font-bold mt-2">Checking transaction status with bank...</p>
+    </div>
+
+    <div id="ticketPage" class="hidden fixed inset-0 bg-gray-100 z-[120] overflow-y-auto p-6">
+        <div class="max-w-md mx-auto">
+            <button onclick="closeTicket()" class="mb-6 bg-white px-8 py-4 rounded-2xl shadow-lg text-red-800 font-bold flex items-center gap-3 active:scale-95 transition">
+                <span class="text-xl">←</span> Back to Dashboard
+            </button>
+            
+            <div class="ticket-cutout shadow-2xl border-t-[14px] border-red-800">
+                <div class="bg-green-50 p-3 text-center border-b border-green-100">
+                    <p class="text-[9px] font-black text-green-700 uppercase tracking-widest">✓ Payment Verified Successfully</p>
+                </div>
+                <div class="p-8">
+                    <div id="ticketScanner" class="flex justify-center mb-8 bg-gray-50 p-6 rounded-[2rem] border-2 border-dashed border-gray-100"></div>
+                    
+                    <div class="text-center border-b-2 border-dashed border-gray-100 pb-6">
+                        <h2 id="tRoute" class="text-2xl font-black text-gray-900 leading-tight"></h2>
+                        <p id="tPassenger" class="text-red-700 font-bold tracking-[0.2em] uppercase text-[10px] mt-3"></p>
+                    </div>
+
+                    <div class="grid grid-cols-2 gap-6 py-8 border-b-2 border-dashed border-gray-100 text-left">
+                        <div>
+                            <p class="text-[9px] text-gray-400 font-bold uppercase">Boarding Point</p>
+                            <p id="tBoarding" class="text-xs font-black text-gray-800 mt-1"></p>
+                        </div>
+                        <div class="text-right">
+                            <p class="text-[9px] text-gray-400 font-bold uppercase">Departure Hub</p>
+                            <p id="tDeparture" class="text-xs font-black text-gray-800 mt-1 italic"></p>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-2 gap-6 py-6 border-b-2 border-dashed border-gray-100">
+                        <div>
+                            <p class="text-[9px] text-gray-400 font-bold uppercase">Bus ID</p>
+                            <p id="tBusInfo" class="text-xs font-black text-gray-800 mt-1"></p>
+                        </div>
+                        <div class="text-right">
+                            <p class="text-[9px] text-gray-400 font-bold uppercase">Fare Paid</p>
+                            <p id="tFare" class="text-lg font-black text-green-600"></p>
+                        </div>
+                    </div>
+
+                    <div class="text-center py-4">
+                        <p class="text-[9px] text-gray-400 font-bold uppercase">Journey Timeline</p>
+                        <p id="tDate" class="text-xs font-bold text-gray-800 mt-1"></p>
+                    </div>
+
+                    <div class="mt-4 bg-red-50 p-4 rounded-3xl border border-red-100 text-[10px] text-center italic text-gray-600" id="tFeeder"></div>
+                </div>
+                <div class="bg-gray-50 p-5 text-center text-[8px] text-gray-400 font-bold tracking-[0.3em]">NAWAB CITY EXPRESS • VERIFIED DIGITAL PASS</div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let activeUser = localStorage.getItem('nawab_user') || "";
+        let generatedOTP = "";
+        let travelHistory = JSON.parse(localStorage.getItem('nawab_full_vault')) || [];
+
+        const hydCities = ["Hitech City", "Miyapur", "Ameerpet", "Secunderabad", "Charminar", "LB Nagar", "Gachibowli", "Uppal", "Banjara Hills", "Jubilee Hills", "Kukatpally", "Nampally", "Koti", "Begumpet", "Tarnaka", "Shamshabad (Airport)", "Lingampally", "ECIL", "Kompally", "Manikonda"].sort();
+        const fS = document.getElementById("fromStop");
+        const tS = document.getElementById("toStop");
+        hydCities.forEach(c => { fS.innerHTML += `<option value="${c}">${c}</option>`; tS.innerHTML += `<option value="${c}">${c}</option>`; });
+
+        window.onload = () => { if (activeUser) { document.getElementById("loginPage").classList.add("hidden"); document.getElementById("homePage").classList.remove("hidden"); document.getElementById("userGreeting").innerText = activeUser; renderHistory(); } };
+
+        function handleOTPGeneration() {
+            let name = document.getElementById("userName").value;
+            let mob = document.getElementById("mobile").value;
+            if (!name || mob.length < 10) return alert("Enter Name & 10-digit Mobile");
+            activeUser = name;
+            generatedOTP = Math.floor(1000 + Math.random() * 9000);
+            document.getElementById("otpBox").innerText = "YOUR OTP: " + generatedOTP;
+            document.getElementById("otpSection").classList.remove("hidden");
+            document.getElementById("loginForm").classList.add("opacity-20", "pointer-events-none");
+        }
+
+        function handleVerification() {
+            if (document.getElementById("otpInput").value == generatedOTP) {
+                localStorage.setItem('nawab_user', activeUser);
+                location.reload();
+            } else alert("Invalid OTP");
+        }
+
+        function calculateFare(from, to) {
+            if (from.includes("Airport") || to.includes("Airport")) return 250;
+            // Get index difference to simulate distance
+            const dist = Math.abs(hydCities.indexOf(from) - hydCities.indexOf(to));
+            if (dist < 3) return 20;
+            if (dist < 7) return 45;
+            if (dist < 12) return 65;
+            return 90;
+        }
+
+        function showPaymentScanner() {
+            if (fS.value === tS.value) return alert("Source and Destination match!");
+            const fare = calculateFare(fS.value, tS.value);
+            document.getElementById('payAmount').innerText = "₹" + fare;
+            
+            const qrBox = document.getElementById('payQR');
+            qrBox.innerHTML = "";
+            new QRCode(qrBox, { text: `upi://pay?pa=nawabcity@upi&am=${fare}&tn=BusTicket`, width: 180, height: 180 });
+            
+            document.getElementById('scannerModal').classList.remove('hidden');
+        }
+
+        function hideScanner() { document.getElementById('scannerModal').classList.add('hidden'); }
+
+        function startVerification() {
+            document.getElementById('scannerModal').classList.add('hidden');
+            document.getElementById('processModal').classList.remove('hidden');
+            setTimeout(() => { finishBooking(); }, 3500);
+        }
+
+        function finishBooking() {
+            const boardingPoints = ["Main Entry Gate", "Terminal A Bay 1", "Express Pillar 45", "City Link Platform"];
+            const departureAddrs = ["Bay 5, West Wing", "Terminal 3 Gate 2", "Pillar 12, Main Road"];
+            const fareValue = document.getElementById('payAmount').innerText;
+            
+            let ticket = {
+                id: "NX" + Math.random().toString(36).substr(2, 6).toUpperCase(),
+                name: activeUser,
+                route: fS.value + " ➔ " + tS.value,
+                boarding: boardingPoints[Math.floor(Math.random() * boardingPoints.length)],
+                departure: `${fS.value} ${departureAddrs[Math.floor(Math.random() * departureAddrs.length)]}`,
+                bus: "BUS-" + (Math.floor(Math.random() * 900) + 100),
+                fare: fareValue,
+                date: new Date().toLocaleDateString(),
+                time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+                feeder: `Arrival: At ${tS.value}, head to exit for local shuttles.`
+            };
+
+            travelHistory.unshift(ticket);
+            localStorage.setItem('nawab_full_vault', JSON.stringify(travelHistory));
+            
+            document.getElementById('processModal').classList.add('hidden');
+            showTicketUI(ticket);
+            renderHistory();
+        }
+
+        function showTicketUI(data) {
+            document.getElementById("tRoute").innerText = data.route;
+            document.getElementById("tPassenger").innerText = data.name;
+            document.getElementById("tBoarding").innerText = data.boarding;
+            document.getElementById("tDeparture").innerText = data.departure;
+            document.getElementById("tBusInfo").innerText = data.bus;
+            document.getElementById("tFare").innerText = data.fare;
+            document.getElementById("tDate").innerText = data.date + " | " + data.time;
+            document.getElementById("tFeeder").innerText = data.feeder;
+            
+            document.getElementById("homePage").classList.add("hidden");
+            document.getElementById("ticketPage").classList.remove("hidden");
+
+            const qrContainer = document.getElementById("ticketScanner");
+            qrContainer.innerHTML = "";
+            new QRCode(qrContainer, { 
+                text: `VERIFIED-PASS:${data.id}:${data.name}`, 
+                width: 180, height: 180, 
+                colorDark: "#065f46"
+            });
+        }
+
+        function renderHistory() {
+            const list = document.getElementById("historyList");
+            list.innerHTML = travelHistory.length === 0 ? `<p class="text-center text-gray-400 py-10 text-xs italic font-bold">No history available</p>` : "";
+            travelHistory.forEach(item => {
+                list.innerHTML += `<div class="bg-white p-5 rounded-3xl shadow-sm border-l-8 border-red-800 flex justify-between items-center mb-4">
+                    <div class="flex-1">
+                        <p class="text-[8px] font-black text-gray-400 uppercase">${item.date} • ${item.time}</p>
+                        <p class="font-black text-gray-800 text-sm">${item.route}</p>
+                    </div>
+                    <div class="text-right ml-4">
+                        <p class="font-black text-gray-900">${item.fare}</p>
+                        <button onclick='reViewTicket("${item.id}")' class="text-[9px] font-black text-blue-600 underline uppercase">View Pass</button>
+                    </div>
+                </div>`;
+            });
+        }
+
+        function reViewTicket(id) { const ticket = travelHistory.find(t => t.id === id); if (ticket) showTicketUI(ticket); }
+        function logout() { localStorage.removeItem('nawab_user'); location.reload(); }
+        function closeTicket() { document.getElementById("ticketPage").classList.add("hidden"); document.getElementById("homePage").classList.remove("hidden"); }
+    </script>
+</body>
+</html>
